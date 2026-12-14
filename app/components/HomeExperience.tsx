@@ -400,7 +400,6 @@ export default function HomeExperience() {
                 <li><span>02</span><span>Verified business email or phone, where available</span></li>
                 <li><span>03</span><span>LinkedIn or business social profile, website &amp; public business location</span></li>
               </ul>
-              <p className="kora-lead-preview-note">Illustrative fields, not real people or live lead data. Contact details require verified sources, lawful use, and regional review.</p>
             </aside>
           </div>
         </div>

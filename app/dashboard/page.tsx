@@ -64,11 +64,66 @@ export default function DashboardPage() {
   const [complaintDraft, setComplaintDraft] = useState({ category: "product", subject: "", description: "" });
 
   const load = useCallback(async () => {
-    const responses = await Promise.all(["workspace", "onboarding", "customers", "tasks", "invoices", "activity", "briefing", "memory"].map((route) => fetch(`/api/${route}`, { cache: "no-store" })));
-    if (!responses[0].ok) return router.replace("/");
-    const [workspace, onboarding, customerData, taskData, invoiceData, activityData, briefingData, memoryData] = await Promise.all(responses.map((response) => response.json()));
+    const routes = ["workspace", "onboarding", "customers", "tasks", "invoices", "activity", "briefing", "memory"] as const;
+    const responses = await Promise.all(routes.map(async (route) => {
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 12_000);
+      try {
+        const response = await fetch(`/api/${route}`, { cache: "no-store", signal: controller.signal });
+        const result = await response.json().catch(() => null);
+        return { route, response, result };
+      } catch {
+        return { route, response: null, result: null };
+      } finally {
+        window.clearTimeout(timeout);
+      }
+    }));
+
+    const responseFor = (route: (typeof routes)[number]) => responses.find((entry) => entry.route === route);
+    const workspaceEntry = responseFor("workspace");
+    if (workspaceEntry?.response?.status === 401) return router.replace("/");
+    if (!workspaceEntry?.response?.ok || !workspaceEntry.result?.user) {
+      setNotice("The workspace could not be loaded. Sign in again or check the server health.");
+      return;
+    }
+
+    const onboardingEntry = responseFor("onboarding");
+    const onboarding = onboardingEntry?.result;
+    if (onboardingEntry?.response?.status === 401) return router.replace("/");
+    if (!onboardingEntry?.response?.ok) {
+      setNotice("Your workspace session is available, but setup information could not be loaded.");
+      return;
+    }
     if (!onboarding.complete && !onboarding.profile?.onboardingComplete) return router.replace("/onboarding");
-    setUser(workspace.user); setWorkspaces(workspace.workspaces ?? []); setActiveWorkspaceId(workspace.user.organizationId); setRealtimeEnabled(workspace.realtimeEnabled === true); setCurrency(workspace.organization?.currency ?? "NGN"); setProfile(onboarding.profile); setCustomers(customerData.data ?? []); setTasks(taskData.data ?? []); setInvoices(invoiceData.data ?? []); setActivity(activityData.data ?? []); activitySnapshot.current = (activityData.data ?? []).map((event: Activity) => event.id).join(","); setBriefing(responses[6].ok ? briefingData.data : null); setMemoryRecords(responses[7].ok ? memoryData.data ?? [] : []);
+
+    const workspace = workspaceEntry.result;
+    const customerData = responseFor("customers")?.result;
+    const taskData = responseFor("tasks")?.result;
+    const invoiceData = responseFor("invoices")?.result;
+    const activityEntry = responseFor("activity");
+    const activityData = activityEntry?.result;
+    const briefingEntry = responseFor("briefing");
+    const memoryEntry = responseFor("memory");
+
+    setUser(workspace.user);
+    setWorkspaces(workspace.workspaces ?? []);
+    setActiveWorkspaceId(workspace.user.organizationId);
+    setRealtimeEnabled(workspace.realtimeEnabled === true);
+    setCurrency(workspace.organization?.currency ?? "NGN");
+    setProfile(onboarding.profile);
+    setCustomers(customerData?.data ?? []);
+    setTasks(taskData?.data ?? []);
+    setInvoices(invoiceData?.data ?? []);
+    const nextActivity = activityEntry?.response?.ok && Array.isArray(activityData?.data) ? activityData.data : [];
+    setActivity(nextActivity);
+    activitySnapshot.current = nextActivity.map((event: Activity) => event.id).join(",");
+    setBriefing(briefingEntry?.response?.ok ? briefingEntry.result?.data ?? null : null);
+    setMemoryRecords(memoryEntry?.response?.ok ? memoryEntry.result?.data ?? [] : []);
+
+    const unavailable = responses.filter((entry) => entry.route !== "workspace" && entry.route !== "onboarding" && (!entry.response?.ok || entry.response.status === 503));
+    if (unavailable.length > 0) {
+      setNotice("Some optional workspace panels are unavailable. Core business records remain accessible.");
+    }
   }, [router]);
   useEffect(() => {
     const timer = window.setTimeout(() => { void load().catch(() => router.replace("/")).finally(() => setLoading(false)); }, 0);
