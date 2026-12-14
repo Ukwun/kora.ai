@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { leadPackageIds, leadPackages } from "@/lib/lead-service-packages";
@@ -159,7 +160,14 @@ export default function HomeExperience() {
       <header className="kora-nav-wrap">
         <nav className="kora-nav" aria-label="Main navigation">
           <Link href="/" className="kora-brand" aria-label="Kora home">
-            <span className="kora-brand-mark">K</span>
+            <Image
+              className="kora-brand-mark"
+              src="/brand/kora-emblem.png"
+              alt=""
+              width={40}
+              height={40}
+              sizes="40px"
+            />
             <span className="kora-brand-name">kora<span>.</span></span>
           </Link>
           <div className="kora-nav-links">
@@ -501,7 +509,17 @@ export default function HomeExperience() {
       <footer className="kora-footer">
         <div className="kora-footer-main">
           <div className="kora-footer-brand">
-            <Link href="/" className="kora-brand" aria-label="Kora home"><span className="kora-brand-mark">K</span><span className="kora-brand-name">kora<span>.</span></span></Link>
+            <Link href="/" className="kora-brand" aria-label="Kora home">
+              <Image
+                className="kora-brand-mark"
+                src="/brand/kora-emblem.png"
+                alt=""
+                width={40}
+                height={40}
+                sizes="40px"
+              />
+              <span className="kora-brand-name">kora<span>.</span></span>
+            </Link>
             <p>Intelligence for the business you’re actually running.</p>
           </div>
           <div><p className="kora-footer-heading">Explore</p><a href="#capabilities">Capabilities</a><a href="#lead-growth">Find customers</a><a href="#how-it-works">How it works</a><a href="#trust">Our principles</a></div>
