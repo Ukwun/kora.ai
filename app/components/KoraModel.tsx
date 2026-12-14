@@ -299,7 +299,7 @@ export default function KoraModel({ blinking, expression, priority = false, came
         faceNodesRef.current = [];
         setFailed(true);
       }
-    }, 30000);
+    }, 90000);
     return () => {
       element.removeEventListener("load", handleLoad);
       element.removeEventListener("error", handleError);
@@ -362,7 +362,7 @@ export default function KoraModel({ blinking, expression, priority = false, came
   const model = ready && visible && !failed ? createElement("model-viewer", {
     "data-kora-model": "true",
     key: `kora-model-${retryNonce}`,
-    src: `/models/Korar1-draco.glb?v=${retryNonce}`,
+    src: `/models/Korar1-draco.glb.gz?v=${retryNonce}`,
     alt: "Kora's animated 3D face and upper body",
     reveal: "auto",
     loading: "eager",

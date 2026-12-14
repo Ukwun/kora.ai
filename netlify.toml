@@ -9,6 +9,12 @@
   NPM_FLAGS = "--legacy-peer-deps"
 
 [[headers]]
+  for = "/models/Korar1-draco.glb.gz"
+  [headers.values]
+    Content-Type = "model/gltf-binary"
+    Content-Encoding = "gzip"
+
+[[headers]]
   for = "/*"
   [headers.values]
     X-Content-Type-Options = "nosniff"

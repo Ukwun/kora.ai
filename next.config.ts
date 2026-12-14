@@ -6,6 +6,17 @@ const nextConfig: NextConfig = {
   compress: true,
   poweredByHeader: false,
   productionBrowserSourceMaps: false,
+  async headers() {
+    return [
+      {
+        source: "/models/Korar1-draco.glb.gz",
+        headers: [
+          { key: "Content-Type", value: "model/gltf-binary" },
+          { key: "Content-Encoding", value: "gzip" },
+        ],
+      },
+    ];
+  },
   images: {
     unoptimized: true,
     remotePatterns: [
