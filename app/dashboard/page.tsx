@@ -38,6 +38,7 @@ export default function DashboardPage() {
   const [user, setUser] = useState<{ id: string; name: string; email: string; role: Role } | null>(null);
   const [workspaces, setWorkspaces] = useState<Array<{ id: string; name?: string; role: Role }>>([]);
   const [activeWorkspaceId, setActiveWorkspaceId] = useState("");
+  const [realtimeEnabled, setRealtimeEnabled] = useState(false);
   const [currency, setCurrency] = useState("NGN");
   const [profile, setProfile] = useState<Profile | null>(null);
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -67,7 +68,7 @@ export default function DashboardPage() {
     if (!responses[0].ok) return router.replace("/");
     const [workspace, onboarding, customerData, taskData, invoiceData, activityData, briefingData, memoryData] = await Promise.all(responses.map((response) => response.json()));
     if (!onboarding.complete && !onboarding.profile?.onboardingComplete) return router.replace("/onboarding");
-    setUser(workspace.user); setWorkspaces(workspace.workspaces ?? []); setActiveWorkspaceId(workspace.user.organizationId); setCurrency(workspace.organization?.currency ?? "NGN"); setProfile(onboarding.profile); setCustomers(customerData.data ?? []); setTasks(taskData.data ?? []); setInvoices(invoiceData.data ?? []); setActivity(activityData.data ?? []); activitySnapshot.current = (activityData.data ?? []).map((event: Activity) => event.id).join(","); setBriefing(responses[6].ok ? briefingData.data : null); setMemoryRecords(responses[7].ok ? memoryData.data ?? [] : []);
+    setUser(workspace.user); setWorkspaces(workspace.workspaces ?? []); setActiveWorkspaceId(workspace.user.organizationId); setRealtimeEnabled(workspace.realtimeEnabled === true); setCurrency(workspace.organization?.currency ?? "NGN"); setProfile(onboarding.profile); setCustomers(customerData.data ?? []); setTasks(taskData.data ?? []); setInvoices(invoiceData.data ?? []); setActivity(activityData.data ?? []); activitySnapshot.current = (activityData.data ?? []).map((event: Activity) => event.id).join(","); setBriefing(responses[6].ok ? briefingData.data : null); setMemoryRecords(responses[7].ok ? memoryData.data ?? [] : []);
   }, [router]);
   useEffect(() => {
     const timer = window.setTimeout(() => { void load().catch(() => router.replace("/")).finally(() => setLoading(false)); }, 0);
@@ -117,6 +118,17 @@ export default function DashboardPage() {
     }
 
     schedulePolling(15_000);
+    window.addEventListener("focus", refreshActivity);
+    document.addEventListener("visibilitychange", refreshActivity);
+    const cleanup = () => {
+      disposed = true;
+      window.clearInterval(pollingInterval);
+      activityClient?.close();
+      window.removeEventListener("focus", refreshActivity);
+      document.removeEventListener("visibilitychange", refreshActivity);
+    };
+    if (!realtimeEnabled) return cleanup;
+
     void import("ably").then(({ Realtime }) => {
       if (disposed) return;
       activityClient = new Realtime({ authUrl: "/api/realtime/token" });
@@ -137,17 +149,8 @@ export default function DashboardPage() {
     }).catch((error: unknown) => {
       if (!disposed) setNotice(error instanceof Error ? error.message : "Realtime updates could not be loaded.");
     });
-    window.addEventListener("focus", refreshActivity);
-    document.addEventListener("visibilitychange", refreshActivity);
-
-    return () => {
-      disposed = true;
-      window.clearInterval(pollingInterval);
-      activityClient?.close();
-      window.removeEventListener("focus", refreshActivity);
-      document.removeEventListener("visibilitychange", refreshActivity);
-    };
-  }, [activeWorkspaceId, loading, router]);
+    return cleanup;
+  }, [activeWorkspaceId, loading, realtimeEnabled, router]);
 
   const canManage = user?.role === "owner" || user?.role === "admin" || user?.role === "manager";
   const canInvoice = user?.role === "owner" || user?.role === "admin";

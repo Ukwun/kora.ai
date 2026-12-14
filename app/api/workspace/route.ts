@@ -33,6 +33,7 @@ export async function GET(request: NextRequest) {
     organization,
     workspaces,
     onboarding,
+    realtimeEnabled: Boolean(process.env.ABLY_API_KEY),
   });
 }
 

@@ -199,11 +199,19 @@ export type AppDatabase = {
 
 const dataDir = path.join(process.cwd(), "data");
 const dbPath = path.join(dataDir, "app-db.json");
+const storeGlobal = globalThis as typeof globalThis & {
+  koraDevelopmentDatabaseWriteQueue?: Promise<void>;
+};
 
 async function replaceDevelopmentDatabase(data: AppDatabase) {
-  const temporaryPath = `${dbPath}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`;
-  await fs.writeFile(temporaryPath, JSON.stringify(data, null, 2), "utf-8");
-  await fs.rename(temporaryPath, dbPath);
+  const write = async () => {
+    const temporaryPath = `${dbPath}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`;
+    await fs.writeFile(temporaryPath, JSON.stringify(data, null, 2), "utf-8");
+    await fs.rename(temporaryPath, dbPath);
+  };
+  const pendingWrite = (storeGlobal.koraDevelopmentDatabaseWriteQueue ?? Promise.resolve()).then(write, write);
+  storeGlobal.koraDevelopmentDatabaseWriteQueue = pendingWrite.then(() => undefined, () => undefined);
+  await pendingWrite;
 }
 
 function assertProductionDatabase() {
