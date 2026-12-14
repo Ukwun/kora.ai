@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { leadPackageIds, leadPackages } from "@/lib/lead-service-packages";
+import BrandIntro from "./BrandIntro";
 import KoraModel from "./KoraModel";
 
 const features = [
@@ -154,6 +155,7 @@ export default function HomeExperience() {
 
   return (
     <main className="kora-site">
+      <BrandIntro />
       <header className="kora-nav-wrap">
         <nav className="kora-nav" aria-label="Main navigation">
           <Link href="/" className="kora-brand" aria-label="Kora home">

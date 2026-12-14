@@ -2507,6 +2507,259 @@ button {
   }
 }
 
+.kora-intro {
+  position: fixed;
+  z-index: 10000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 46%, rgba(86, 45, 122, 0.32), transparent 49%),
+    radial-gradient(ellipse at 50% 100%, rgba(20, 107, 133, 0.1), transparent 48%),
+    #05040a;
+  color: #f7f2ff;
+  isolation: isolate;
+  pointer-events: none;
+  animation: kora-intro-exit 460ms cubic-bezier(0.7, 0, 0.84, 0) 2460ms both;
+}
+
+.kora-intro::before,
+.kora-intro::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  pointer-events: none;
+}
+
+.kora-intro::before {
+  background:
+    radial-gradient(1px 1px at 18% 28%, rgba(222, 200, 255, 0.8) 99%, transparent),
+    radial-gradient(1px 1px at 76% 18%, rgba(222, 200, 255, 0.68) 99%, transparent),
+    radial-gradient(1px 1px at 83% 72%, rgba(141, 229, 255, 0.72) 99%, transparent),
+    radial-gradient(1px 1px at 24% 78%, rgba(141, 229, 255, 0.58) 99%, transparent),
+    radial-gradient(1px 1px at 62% 34%, rgba(255, 255, 255, 0.5) 99%, transparent);
+  opacity: 0;
+  animation: kora-intro-stars 1.4s ease-out 120ms forwards;
+}
+
+.kora-intro::after {
+  background: linear-gradient(
+    105deg,
+    transparent 38%,
+    rgba(199, 144, 255, 0.025) 46%,
+    rgba(221, 193, 255, 0.19) 50%,
+    rgba(120, 226, 255, 0.045) 54%,
+    transparent 62%
+  );
+  transform: translateX(-100%);
+  animation: kora-intro-sweep 1150ms cubic-bezier(0.2, 0.7, 0.25, 1) 650ms both;
+}
+
+.kora-intro-glow {
+  position: absolute;
+  inset: -18%;
+  background: radial-gradient(ellipse at center, rgba(174, 116, 255, 0.11), transparent 43%);
+  opacity: 0;
+  animation: kora-intro-glow 1700ms ease-out 100ms forwards;
+}
+
+.kora-intro-stage {
+  position: relative;
+  display: flex;
+  width: min(90vw, 520px);
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  transform: translateY(-1.5vh);
+}
+
+.kora-intro-emblem-wrap {
+  position: relative;
+  display: grid;
+  width: clamp(174px, 42vw, 290px);
+  aspect-ratio: 1;
+  place-items: center;
+  margin-bottom: 12px;
+}
+
+.kora-intro-emblem {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 82%;
+  height: 82%;
+  object-fit: contain;
+  opacity: 0;
+  filter: drop-shadow(0 0 24px rgba(170, 105, 255, 0.23));
+  transform: scale(0.7) rotate(-8deg);
+  animation: kora-intro-mark 1050ms cubic-bezier(0.17, 0.75, 0.28, 1) 140ms both;
+}
+
+.kora-intro-orbit {
+  position: absolute;
+  display: block;
+  width: 100%;
+  height: 42%;
+  border: 1px solid rgba(198, 155, 255, 0.28);
+  border-left-color: transparent;
+  border-right-color: rgba(130, 224, 255, 0.38);
+  border-radius: 50%;
+  opacity: 0;
+  box-shadow: 0 0 16px rgba(177, 115, 255, 0.12);
+}
+
+.kora-intro-orbit-one {
+  --kora-intro-orbit-angle: -31deg;
+  transform: rotate(-31deg) scale(0.62);
+  animation: kora-intro-orbit 1250ms cubic-bezier(0.2, 0.7, 0.25, 1) 180ms both;
+}
+
+.kora-intro-orbit-two {
+  --kora-intro-orbit-angle: 38deg;
+  width: 82%;
+  height: 58%;
+  border-color: rgba(151, 213, 255, 0.2);
+  border-top-color: transparent;
+  transform: rotate(38deg) scale(0.56);
+  animation: kora-intro-orbit 1500ms cubic-bezier(0.2, 0.7, 0.25, 1) 320ms both;
+}
+
+.kora-intro-core-glow {
+  position: absolute;
+  width: 52%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: rgba(163, 103, 255, 0.32);
+  filter: blur(35px);
+  opacity: 0;
+  animation: kora-intro-core 1200ms ease-out 450ms both;
+}
+
+.kora-intro-wordmark,
+.kora-intro-tagline {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  opacity: 0;
+  transform: translateY(11px);
+  animation: kora-intro-type 650ms cubic-bezier(0.16, 1, 0.3, 1) 780ms both;
+}
+
+.kora-intro-wordmark {
+  padding-left: 0.36em;
+  color: #f8f2ff;
+  font-size: clamp(1.05rem, 3.2vw, 1.28rem);
+  font-weight: 600;
+  letter-spacing: 0.36em;
+}
+
+.kora-intro-tagline {
+  margin-top: 0.62rem;
+  padding-left: 0.23em;
+  color: rgba(205, 196, 221, 0.7);
+  font-size: 0.57rem;
+  font-weight: 500;
+  letter-spacing: 0.23em;
+  animation-delay: 940ms;
+}
+
+.kora-intro-caption {
+  position: absolute;
+  right: clamp(1rem, 4vw, 3rem);
+  bottom: clamp(1rem, 3.4vh, 2rem);
+  left: clamp(1rem, 4vw, 3rem);
+  display: flex;
+  justify-content: space-between;
+  color: rgba(183, 170, 204, 0.42);
+  font-size: 0.53rem;
+  letter-spacing: 0.17em;
+  opacity: 0;
+  animation: kora-intro-type 600ms ease-out 1100ms both;
+}
+
+@keyframes kora-intro-mark {
+  from {
+    opacity: 0;
+    filter: blur(8px) drop-shadow(0 0 0 rgba(170, 105, 255, 0));
+    transform: scale(0.7) rotate(-8deg);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0) drop-shadow(0 0 24px rgba(170, 105, 255, 0.23));
+    transform: scale(1) rotate(0);
+  }
+}
+
+@keyframes kora-intro-orbit {
+  to {
+    opacity: 1;
+    transform: rotate(var(--kora-intro-orbit-angle, 0deg)) scale(1);
+  }
+}
+
+@keyframes kora-intro-core {
+  to {
+    opacity: 0.82;
+    transform: scale(1.28);
+  }
+}
+
+@keyframes kora-intro-stars {
+  to {
+    opacity: 0.75;
+  }
+}
+
+@keyframes kora-intro-glow {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes kora-intro-sweep {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes kora-intro-type {
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes kora-intro-exit {
+  to {
+    opacity: 0;
+    transform: scale(1.025);
+    visibility: hidden;
+  }
+}
+
+@media (max-width: 480px) {
+  .kora-intro-caption {
+    font-size: 0.44rem;
+    letter-spacing: 0.1em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kora-intro,
+  .kora-intro::before,
+  .kora-intro::after,
+  .kora-intro-glow,
+  .kora-intro-emblem,
+  .kora-intro-orbit,
+  .kora-intro-core-glow,
+  .kora-intro-wordmark,
+  .kora-intro-tagline,
+  .kora-intro-caption {
+    animation-delay: 0ms !important;
+  }
+}
+
 .kora-hero {
   display: flex;
   width: min(100% - 2rem, 1120px);
