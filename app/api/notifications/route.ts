@@ -4,6 +4,7 @@ import { getSessionFromRequest } from "@/lib/session";
 import { canPerformAction } from "@/lib/security";
 import { getUserNotificationPreferences, saveUserNotificationPreferences } from "@/lib/notifications";
 import { listBusinessMemoryRecords } from "@/lib/business-memory-records";
+import { isTransactionalEmailConfigured } from "@/lib/email-provider";
 
 const schema = z.object({
   emailEnabled: z.boolean(),
@@ -21,7 +22,7 @@ export async function GET(request: NextRequest) {
   const preferences = await getUserNotificationPreferences(session.id, session.organizationId);
   const records = await listBusinessMemoryRecords(session.organizationId, 100);
   const notifications = records.filter((record) => record.entityType === "notification" && record.data.recipientUserId === session.id).slice(0, 50);
-  return NextResponse.json({ success: true, data: { preferences, notifications } }, { headers: { "Cache-Control": "private, no-store, max-age=0" } });
+  return NextResponse.json({ success: true, data: { preferences, notifications, emailDeliveryConfigured: isTransactionalEmailConfigured() } }, { headers: { "Cache-Control": "private, no-store, max-age=0" } });
 }
 
 export async function PATCH(request: NextRequest) {

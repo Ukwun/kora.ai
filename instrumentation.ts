@@ -1,8 +1,16 @@
 import type { Instrumentation } from "next";
-import { reportServerError } from "@/lib/observability";
+import * as Sentry from "@sentry/nextjs";
 import { getProductionConfigurationIssues } from "@/lib/production-config";
 
 export function register() {
+  const dsn = process.env.SENTRY_DSN;
+  if (dsn && !dsn.startsWith("your-")) {
+    Sentry.init({
+      dsn,
+      tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
+      environment: process.env.NODE_ENV ?? "development",
+    });
+  }
   const issues = getProductionConfigurationIssues();
   if (issues.length > 0) {
     console.error("Production configuration is incomplete.", issues);
@@ -10,5 +18,5 @@ export function register() {
 }
 
 export const onRequestError: Instrumentation.onRequestError = async (error, request, context) => {
-  await reportServerError({ error, path: request.path, method: request.method, routePath: context.routePath });
+  Sentry.captureRequestError(error, request, context);
 };

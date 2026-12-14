@@ -21,6 +21,9 @@ export type BusinessUser = {
   createdAt: string;
   emailVerified: boolean;
   accountStatus: "active" | "suspended";
+  marketingEmailOptIn?: boolean;
+  marketingEmailOptInAt?: string;
+  marketingEmailOptOutAt?: string;
 };
 
 export type Organization = {
@@ -50,6 +53,10 @@ export type Customer = {
   phone?: string;
   status: "active" | "inactive" | "at_risk";
   notes?: string;
+  marketingEmailOptIn?: boolean;
+  marketingEmailOptInAt?: string;
+  marketingEmailOptOutAt?: string;
+  marketingConsentEvidence?: string;
   createdBy: string;
   createdAt: string;
   updatedAt: string;
@@ -200,8 +207,11 @@ async function replaceDevelopmentDatabase(data: AppDatabase) {
 }
 
 function assertProductionDatabase() {
-  if (isProductionRuntime() && !process.env.DATABASE_URL) {
+  if (isProductionRuntime() && !postgresEnabled) {
     throw new Error("DATABASE_URL is required in production; refusing to use file storage");
+  }
+  if (!isProductionRuntime() && process.env.ALLOW_DEVELOPMENT_FILE_STORE === "false") {
+    throw new Error("Development file storage is disabled; configure DATABASE_URL for this environment.");
   }
 }
 
@@ -299,7 +309,8 @@ export async function readDatabase(): Promise<AppDatabase> {
   const raw = await fs.readFile(dbPath, "utf-8");
   try {
     const parsed = JSON.parse(raw) as AppDatabase;
-    const users = (parsed.users ?? defaultDatabase.users).map((user) => ({ ...user, emailVerified: user.emailVerified ?? true, accountStatus: user.accountStatus ?? "active" }));
+    const users = (parsed.users ?? defaultDatabase.users).map((user) => ({ ...user, emailVerified: user.emailVerified ?? true, accountStatus: user.accountStatus ?? "active", marketingEmailOptIn: user.marketingEmailOptIn ?? false }));
+    const customers = (parsed.customers ?? defaultDatabase.customers).map((customer) => ({ ...customer, marketingEmailOptIn: customer.marketingEmailOptIn ?? false }));
     const memberships = parsed.memberships ?? [];
     if (!parsed.schemaVersion || parsed.schemaVersion < 1) {
       for (const user of users) {
@@ -312,7 +323,7 @@ export async function readDatabase(): Promise<AppDatabase> {
       users,
       onboarding: parsed.onboarding ?? defaultDatabase.onboarding,
       profiles: parsed.profiles ?? defaultDatabase.profiles,
-      customers: parsed.customers ?? defaultDatabase.customers,
+      customers,
       tasks: parsed.tasks ?? defaultDatabase.tasks,
       invoices: parsed.invoices ?? defaultDatabase.invoices,
       payments: parsed.payments ?? defaultDatabase.payments,
@@ -343,10 +354,10 @@ export async function writeDatabase(data: AppDatabase) {
 async function readPostgresDatabase(): Promise<AppDatabase> {
   const [organizations, users, onboarding, profiles, customers, tasks, invoices, payments, activityEvents, memberships, passwordResetTokens, emailVerificationTokens, billingSubscriptions] = await Promise.all([
     query<Organization>("SELECT id, name, industry, timezone, currency, created_at AS \"createdAt\" FROM organizations"),
-    query<BusinessUser>("SELECT id, name, email, password_hash AS \"passwordHash\", role, title, organization_id AS \"organizationId\", created_at AS \"createdAt\", email_verified AS \"emailVerified\", account_status AS \"accountStatus\" FROM users"),
+    query<BusinessUser>("SELECT id, name, email, password_hash AS \"passwordHash\", role, title, organization_id AS \"organizationId\", created_at AS \"createdAt\", email_verified AS \"emailVerified\", account_status AS \"accountStatus\", marketing_email_opt_in AS \"marketingEmailOptIn\", marketing_email_opt_in_at AS \"marketingEmailOptInAt\", marketing_email_opt_out_at AS \"marketingEmailOptOutAt\" FROM users"),
     query<OnboardingState>("SELECT user_id AS \"userId\", business_name AS \"businessName\", industry, goals, tools, challenges, created_at AS \"createdAt\" FROM onboarding_states"),
     query<{ id: string; userId: string; organizationId: string; data: Partial<BusinessProfile>; createdAt: string; updatedAt: string }>("SELECT id, user_id AS \"userId\", organization_id AS \"organizationId\", data, created_at AS \"createdAt\", updated_at AS \"updatedAt\" FROM business_profiles"),
-    query<Customer>("SELECT id, organization_id AS \"organizationId\", name, email, phone, status, notes, created_by AS \"createdBy\", created_at AS \"createdAt\", updated_at AS \"updatedAt\" FROM customers"),
+    query<Customer>("SELECT id, organization_id AS \"organizationId\", name, email, phone, status, notes, marketing_email_opt_in AS \"marketingEmailOptIn\", marketing_email_opt_in_at AS \"marketingEmailOptInAt\", marketing_email_opt_out_at AS \"marketingEmailOptOutAt\", marketing_consent_evidence AS \"marketingConsentEvidence\", created_by AS \"createdBy\", created_at AS \"createdAt\", updated_at AS \"updatedAt\" FROM customers"),
     query<Task>("SELECT id, organization_id AS \"organizationId\", title, description, status, priority, assigned_to AS \"assignedTo\", created_by AS \"createdBy\", due_at AS \"dueAt\", created_at AS \"createdAt\", updated_at AS \"updatedAt\" FROM tasks"),
     query<Invoice>("SELECT id, organization_id AS \"organizationId\", customer_id AS \"customerId\", number, amount::float8 AS amount, currency, status, due_at AS \"dueAt\", created_by AS \"createdBy\", created_at AS \"createdAt\", updated_at AS \"updatedAt\" FROM invoices"),
     query<Payment>("SELECT id, organization_id AS \"organizationId\", invoice_id AS \"invoiceId\", customer_id AS \"customerId\", amount::float8 AS amount, currency, provider, provider_reference AS \"providerReference\", status, received_at AS \"receivedAt\", created_at AS \"createdAt\" FROM payments"),
@@ -382,13 +393,13 @@ async function readPostgresDatabase(): Promise<AppDatabase> {
 async function writePostgresDatabase(data: AppDatabase) {
   await withTransaction(async (client) => {
     for (const organization of data.organizations) await client.query("INSERT INTO organizations (id, name, industry, timezone, currency, created_at) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name, industry=EXCLUDED.industry, timezone=EXCLUDED.timezone, currency=EXCLUDED.currency", [organization.id, organization.name, organization.industry, organization.timezone, organization.currency, organization.createdAt]);
-    for (const user of data.users) await client.query("INSERT INTO users (id, organization_id, name, email, password_hash, role, title, created_at, email_verified, account_status) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT (id) DO UPDATE SET organization_id=EXCLUDED.organization_id, name=EXCLUDED.name, email=EXCLUDED.email, password_hash=EXCLUDED.password_hash, role=EXCLUDED.role, title=EXCLUDED.title, email_verified=EXCLUDED.email_verified, account_status=EXCLUDED.account_status", [user.id, user.organizationId, user.name, user.email, user.passwordHash, user.role, user.title ?? null, user.createdAt, user.emailVerified, user.accountStatus]);
+    for (const user of data.users) await client.query("INSERT INTO users (id, organization_id, name, email, password_hash, role, title, created_at, email_verified, account_status, marketing_email_opt_in, marketing_email_opt_in_at, marketing_email_opt_out_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT (id) DO UPDATE SET organization_id=EXCLUDED.organization_id, name=EXCLUDED.name, email=EXCLUDED.email, password_hash=EXCLUDED.password_hash, role=EXCLUDED.role, title=EXCLUDED.title, email_verified=EXCLUDED.email_verified, account_status=EXCLUDED.account_status, marketing_email_opt_in=EXCLUDED.marketing_email_opt_in, marketing_email_opt_in_at=EXCLUDED.marketing_email_opt_in_at, marketing_email_opt_out_at=EXCLUDED.marketing_email_opt_out_at", [user.id, user.organizationId, user.name, user.email, user.passwordHash, user.role, user.title ?? null, user.createdAt, user.emailVerified, user.accountStatus, user.marketingEmailOptIn ?? false, user.marketingEmailOptInAt ?? null, user.marketingEmailOptOutAt ?? null]);
     for (const profile of data.profiles) {
       const { id, userId, organizationId, createdAt, updatedAt, ...profileData } = profile;
       await client.query("INSERT INTO business_profiles (id, user_id, organization_id, data, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (id) DO UPDATE SET data=EXCLUDED.data, updated_at=EXCLUDED.updated_at", [id, userId, organizationId, profileData, createdAt, updatedAt]);
     }
     for (const entry of data.onboarding) await client.query("INSERT INTO onboarding_states (user_id, business_name, industry, goals, tools, challenges, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (user_id) DO UPDATE SET business_name=EXCLUDED.business_name, industry=EXCLUDED.industry, goals=EXCLUDED.goals, tools=EXCLUDED.tools, challenges=EXCLUDED.challenges", [entry.userId, entry.businessName, entry.industry, entry.goals, entry.tools, entry.challenges, entry.createdAt]);
-    for (const customer of data.customers) await client.query("INSERT INTO customers (id, organization_id, name, email, phone, status, notes, created_by, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name, email=EXCLUDED.email, phone=EXCLUDED.phone, status=EXCLUDED.status, notes=EXCLUDED.notes, updated_at=EXCLUDED.updated_at", [customer.id, customer.organizationId, customer.name, customer.email ?? null, customer.phone ?? null, customer.status, customer.notes ?? null, customer.createdBy, customer.createdAt, customer.updatedAt]);
+    for (const customer of data.customers) await client.query("INSERT INTO customers (id, organization_id, name, email, phone, status, notes, marketing_email_opt_in, marketing_email_opt_in_at, marketing_email_opt_out_at, marketing_consent_evidence, created_by, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name, email=EXCLUDED.email, phone=EXCLUDED.phone, status=EXCLUDED.status, notes=EXCLUDED.notes, marketing_email_opt_in=EXCLUDED.marketing_email_opt_in, marketing_email_opt_in_at=EXCLUDED.marketing_email_opt_in_at, marketing_email_opt_out_at=EXCLUDED.marketing_email_opt_out_at, marketing_consent_evidence=EXCLUDED.marketing_consent_evidence, updated_at=EXCLUDED.updated_at", [customer.id, customer.organizationId, customer.name, customer.email ?? null, customer.phone ?? null, customer.status, customer.notes ?? null, customer.marketingEmailOptIn ?? false, customer.marketingEmailOptInAt ?? null, customer.marketingEmailOptOutAt ?? null, customer.marketingConsentEvidence ?? null, customer.createdBy, customer.createdAt, customer.updatedAt]);
     for (const task of data.tasks) await client.query("INSERT INTO tasks (id, organization_id, title, description, status, priority, assigned_to, created_by, due_at, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT (id) DO UPDATE SET title=EXCLUDED.title, description=EXCLUDED.description, status=EXCLUDED.status, priority=EXCLUDED.priority, assigned_to=EXCLUDED.assigned_to, due_at=EXCLUDED.due_at, updated_at=EXCLUDED.updated_at", [task.id, task.organizationId, task.title, task.description ?? null, task.status, task.priority, task.assignedTo ?? null, task.createdBy, task.dueAt ?? null, task.createdAt, task.updatedAt]);
     for (const invoice of data.invoices) await client.query("INSERT INTO invoices (id, organization_id, customer_id, number, amount, currency, status, due_at, created_by, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT (id) DO UPDATE SET customer_id=EXCLUDED.customer_id, number=EXCLUDED.number, amount=EXCLUDED.amount, currency=EXCLUDED.currency, status=EXCLUDED.status, due_at=EXCLUDED.due_at, updated_at=EXCLUDED.updated_at", [invoice.id, invoice.organizationId, invoice.customerId ?? null, invoice.number, invoice.amount, invoice.currency, invoice.status, invoice.dueAt ?? null, invoice.createdBy, invoice.createdAt, invoice.updatedAt]);
     for (const payment of data.payments) await client.query("INSERT INTO payments (id, organization_id, invoice_id, customer_id, amount, currency, provider, provider_reference, status, received_at, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT (id) DO UPDATE SET invoice_id=EXCLUDED.invoice_id, customer_id=EXCLUDED.customer_id, amount=EXCLUDED.amount, currency=EXCLUDED.currency, provider=EXCLUDED.provider, provider_reference=EXCLUDED.provider_reference, status=EXCLUDED.status, received_at=EXCLUDED.received_at", [payment.id, payment.organizationId, payment.invoiceId ?? null, payment.customerId ?? null, payment.amount, payment.currency, payment.provider, payment.providerReference ?? null, payment.status, payment.receivedAt ?? null, payment.createdAt]);
@@ -402,7 +413,7 @@ async function writePostgresDatabase(data: AppDatabase) {
 
 export async function findUserByEmail(email: string) {
   if (postgresEnabled) {
-    const result = await query<BusinessUser>(`SELECT id, name, email, password_hash AS "passwordHash", role, title, organization_id AS "organizationId", created_at AS "createdAt", email_verified AS "emailVerified", account_status AS "accountStatus" FROM users WHERE LOWER(email) = $1 LIMIT 1`, [email.toLowerCase()]);
+    const result = await query<BusinessUser>(`SELECT id, name, email, password_hash AS "passwordHash", role, title, organization_id AS "organizationId", created_at AS "createdAt", email_verified AS "emailVerified", account_status AS "accountStatus", marketing_email_opt_in AS "marketingEmailOptIn", marketing_email_opt_in_at AS "marketingEmailOptInAt", marketing_email_opt_out_at AS "marketingEmailOptOutAt" FROM users WHERE LOWER(email) = $1 LIMIT 1`, [email.toLowerCase()]);
     return result.rows[0] ?? null;
   }
   const db = await readDatabase();
@@ -496,6 +507,7 @@ export async function createUser(data: {
   role?: UserRole;
   organizationId?: string;
   emailVerified?: boolean;
+  marketingEmailOptIn?: boolean;
 }) {
   const db = await readDatabase();
   const user: BusinessUser = {
@@ -507,12 +519,42 @@ export async function createUser(data: {
     organizationId: data.organizationId ?? "org_kora_1",
     emailVerified: data.emailVerified ?? true,
     accountStatus: "active",
+    marketingEmailOptIn: data.marketingEmailOptIn ?? false,
+    marketingEmailOptInAt: data.marketingEmailOptIn ? new Date().toISOString() : undefined,
     createdAt: new Date().toISOString(),
   };
 
   db.users.push(user);
   db.memberships.push({ id: `mem_${Math.random().toString(36).slice(2, 10)}_${Date.now().toString(36)}`, organizationId: user.organizationId, userId: user.id, email: user.email, role: user.role, status: "active", createdAt: user.createdAt });
   await writeDatabase(db);
+  return user;
+}
+
+export async function updateUserMarketingEmailPreference(userId: string, optIn: boolean) {
+  const now = new Date().toISOString();
+  if (postgresEnabled) {
+    const result = await query<BusinessUser>(
+      `UPDATE users
+       SET marketing_email_opt_in = $2,
+           marketing_email_opt_in_at = CASE WHEN $2 THEN $3 ELSE marketing_email_opt_in_at END,
+           marketing_email_opt_out_at = CASE WHEN $2 THEN NULL ELSE $3 END
+       WHERE id = $1
+       RETURNING id, name, email, password_hash AS "passwordHash", role, title, organization_id AS "organizationId", created_at AS "createdAt", email_verified AS "emailVerified", account_status AS "accountStatus", marketing_email_opt_in AS "marketingEmailOptIn", marketing_email_opt_in_at AS "marketingEmailOptInAt", marketing_email_opt_out_at AS "marketingEmailOptOutAt"`,
+      [userId, optIn, now],
+    );
+    return result.rows[0] ?? null;
+  }
+  const database = await readDatabase();
+  const user = database.users.find((entry) => entry.id === userId);
+  if (!user) return null;
+  user.marketingEmailOptIn = optIn;
+  if (optIn) {
+    user.marketingEmailOptInAt = now;
+    user.marketingEmailOptOutAt = undefined;
+  } else {
+    user.marketingEmailOptOutAt = now;
+  }
+  await writeDatabase(database);
   return user;
 }
 

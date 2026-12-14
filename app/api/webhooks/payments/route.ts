@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createPayment } from "@/lib/operations";
 import { createBusinessMemoryRecord, listBusinessMemoryRecords, updateBusinessMemoryRecord } from "@/lib/business-memory-records";
 import { notifyOrganization } from "@/lib/notifications";
+import { settleLeadCheckout } from "@/lib/lead-payment";
 
 function validSignature(rawBody: string, signature: string | null) {
   const secret = process.env.PAYMENT_WEBHOOK_SECRET;
@@ -13,8 +14,40 @@ function validSignature(rawBody: string, signature: string | null) {
   return received.length === actual.length && timingSafeEqual(received, actual);
 }
 
+function validPaystackSignature(rawBody: string, signature: string | null) {
+  const secret = process.env.PAYSTACK_SECRET_KEY;
+  if (!secret || !signature || !/^[a-f\d]{128}$/i.test(signature)) return false;
+  const expected = createHmac("sha512", secret).update(rawBody).digest("hex");
+  const received = Buffer.from(signature, "hex");
+  const actual = Buffer.from(expected, "hex");
+  return received.length === actual.length && timingSafeEqual(received, actual);
+}
+
 export async function POST(request: NextRequest) {
   const rawBody = await request.text();
+  const paystackSignature = request.headers.get("x-paystack-signature");
+  if (paystackSignature) {
+    if (!validPaystackSignature(rawBody, paystackSignature)) {
+      return NextResponse.json({ error: "Invalid Paystack webhook signature" }, { status: 401 });
+    }
+    let paystackPayload: { event?: string; data?: { reference?: string } };
+    try {
+      paystackPayload = JSON.parse(rawBody) as typeof paystackPayload;
+    } catch {
+      return NextResponse.json({ error: "Invalid Paystack webhook JSON" }, { status: 400 });
+    }
+    if (paystackPayload.event !== "charge.success") return NextResponse.json({ received: true, ignored: true });
+    const reference = paystackPayload.data?.reference;
+    if (!reference) return NextResponse.json({ error: "Missing Paystack transaction reference" }, { status: 400 });
+    try {
+      await settleLeadCheckout(reference);
+      return NextResponse.json({ received: true });
+    } catch (error) {
+      console.error("Could not process Paystack webhook.", error instanceof Error ? error.message : "Unknown error");
+      return NextResponse.json({ error: "Paystack payment could not be verified." }, { status: 502 });
+    }
+  }
+
   const signature = request.headers.get("x-webhook-signature") ?? request.headers.get("verif-hash");
   if (!validSignature(rawBody, signature)) return NextResponse.json({ error: "Invalid webhook signature" }, { status: 401 });
   let payload: { data?: { amount?: number; currency?: string; id?: string; customer?: { id?: string }; invoiceId?: string; metadata?: { organizationId?: string; subscriptionId?: string } }; provider?: string };

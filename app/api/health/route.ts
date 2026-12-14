@@ -28,7 +28,9 @@ export async function GET() {
     ai: { configured: Boolean(process.env.OPENAI_API_KEY) },
     google: { configured: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) },
     facebook: { configured: Boolean(process.env.FACEBOOK_APP_ID && process.env.FACEBOOK_APP_SECRET) },
-    payments: { configured: Boolean(process.env.PAYSTACK_PUBLIC_KEY && process.env.PAYSTACK_SECRET_KEY && process.env.PAYMENT_WEBHOOK_SECRET) },
+    payments: { configured: Boolean(process.env.PAYSTACK_PUBLIC_KEY && process.env.PAYSTACK_SECRET_KEY) },
+    realtime: { configured: Boolean(process.env.ABLY_API_KEY) },
+    leadSourcing: { configured: Boolean(process.env.LEAD_IMPORT_WEBHOOK_SECRET) },
     whatsapp: { configured: isWhatsAppConfigured() },
     rateLimit: { configured: Boolean(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN), available: rateLimitAvailable },
   };

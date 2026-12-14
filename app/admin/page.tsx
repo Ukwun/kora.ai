@@ -38,6 +38,7 @@ type AdminComplaint = {
   submittedBy: string;
   createdAt: string;
 };
+type MarketingRecipient = { id: string; name: string; email: string };
 type AdminOverview = {
   generatedAt: string;
   metrics: {
@@ -126,6 +127,12 @@ export default function AdminPage() {
   const [saving, setSaving] = useState(false);
   const [task, setTask] = useState({ organizationId: "", assignedTo: "", title: "", description: "", priority: "medium" });
   const [suggestion, setSuggestion] = useState({ organizationId: "", title: "", summary: "" });
+  const [marketingRecipients, setMarketingRecipients] = useState<MarketingRecipient[]>([]);
+  const [marketingRecipientsLoaded, setMarketingRecipientsLoaded] = useState(false);
+  const [selectedMarketingUserIds, setSelectedMarketingUserIds] = useState<string[]>([]);
+  const [marketingEmailConfigured, setMarketingEmailConfigured] = useState(false);
+  const [marketingSubject, setMarketingSubject] = useState("");
+  const [marketingBody, setMarketingBody] = useState("");
 
   const loadOverview = useCallback(async () => {
     const response = await fetch("/api/platform-admin/overview", { cache: "no-store" });
@@ -154,6 +161,21 @@ export default function AdminPage() {
     document.addEventListener("visibilitychange", refresh);
     return () => { disposed = true; window.clearInterval(interval); window.removeEventListener("focus", refresh); document.removeEventListener("visibilitychange", refresh); };
   }, [loadOverview]);
+
+  useEffect(() => {
+    if (!adminRole) return;
+    let active = true;
+    void fetch("/api/platform-admin/email", { cache: "no-store" }).then(async (response) => {
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? "Opted-in Kora users could not be loaded.");
+      if (active) {
+        setMarketingRecipients(Array.isArray(result.data?.recipients) ? result.data.recipients : []);
+        setMarketingEmailConfigured(result.data?.emailDeliveryConfigured === true);
+        setMarketingRecipientsLoaded(true);
+      }
+    }).catch((cause: unknown) => { if (active) { setError(cause instanceof Error ? cause.message : "Opted-in Kora users could not be loaded."); setMarketingRecipientsLoaded(true); } });
+    return () => { active = false; };
+  }, [adminRole]);
 
   const selectedBusiness = useMemo(() => overview?.businesses.find((business) => business.id === task.organizationId) ?? null, [overview, task.organizationId]);
 
@@ -186,6 +208,24 @@ export default function AdminPage() {
       await loadOverview();
     } catch (cause) { setError(cause instanceof Error ? cause.message : "The complaint status could not be updated."); }
     finally { setSaving(false); }
+  }
+
+  async function sendKoraMarketingEmail(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true); setError(""); setNotice("");
+    try {
+      const response = await fetch("/api/platform-admin/email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userIds: selectedMarketingUserIds, subject: marketingSubject, body: marketingBody, confirmed: true }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? "Kora product email could not be sent.");
+      setNotice(result.message ?? `Kora product email sent to ${result.sent} opted-in users.`);
+      setMarketingSubject(""); setMarketingBody(""); setSelectedMarketingUserIds([]);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Kora product email could not be sent.");
+    } finally { setSaving(false); }
   }
 
   if (loading) return <main className="grid min-h-screen place-items-center bg-[#080711] text-slate-300"><p>Loading platform operations…</p></main>;
@@ -239,6 +279,20 @@ export default function AdminPage() {
           <label className="block text-sm text-slate-300">Suggestion title<input required minLength={2} maxLength={160} value={suggestion.title} onChange={(event) => setSuggestion({ ...suggestion, title: event.target.value })} className={fieldClass} placeholder="A clear, actionable idea" /></label>
           <label className="block text-sm text-slate-300">Why it may help<textarea required minLength={2} maxLength={1000} rows={5} value={suggestion.summary} onChange={(event) => setSuggestion({ ...suggestion, summary: event.target.value })} className={fieldClass} placeholder="Share context, a practical next step, or a question for the business." /></label>
           <button type="submit" disabled={saving || !overview.businesses.length} className={buttonClass}>{saving ? "Sending…" : "Send advisory suggestion"}</button>
+        </form>
+      </section>
+
+      <section className="grid gap-5 rounded-2xl border border-violet-300/15 bg-white/[0.025] p-5 sm:p-6 xl:grid-cols-[1fr_0.9fr]">
+        <div><p className="text-xs uppercase tracking-[0.18em] text-violet-300">Kora product emails</p><h2 className="mt-2 text-lg font-semibold">Reach users who opted in</h2><p className="mt-1 text-xs leading-5 text-slate-500">Only active, verified users with explicit marketing consent are selectable. Each message includes a working unsubscribe link; service and security emails remain separate.</p>
+          {!marketingEmailConfigured && <p role="status" className="mt-3 rounded-lg border border-amber-300/20 bg-amber-500/[0.06] px-3 py-2 text-xs text-amber-100">Email delivery is not configured in this deployment.</p>}
+          <div className="mt-4 max-h-72 space-y-2 overflow-auto">{!marketingRecipientsLoaded ? <p className="text-sm text-slate-500">Loading opted-in users…</p> : marketingRecipients.length ? marketingRecipients.map((recipient) => <label key={recipient.id} className="flex items-start gap-3 rounded-lg border border-white/10 px-3 py-2.5 text-sm"><input type="checkbox" checked={selectedMarketingUserIds.includes(recipient.id)} disabled={saving || (selectedMarketingUserIds.length >= 20 && !selectedMarketingUserIds.includes(recipient.id))} onChange={(event) => setSelectedMarketingUserIds((current) => event.target.checked ? [...current, recipient.id] : current.filter((id) => id !== recipient.id))} className="mt-1 accent-violet-400" /><span className="min-w-0"><span className="block truncate">{recipient.name}</span><span className="block truncate text-xs text-slate-500">{recipient.email}</span></span></label>) : <p className="rounded-lg border border-dashed border-white/10 p-4 text-sm text-slate-500">No verified Kora users have opted in to product emails.</p>}</div>
+          <p className="mt-2 text-xs text-slate-500">{marketingRecipients.length} opted-in users · select up to 20 per send.</p>
+        </div>
+        <form onSubmit={(event) => void sendKoraMarketingEmail(event)} className="space-y-3 rounded-xl border border-white/10 bg-black/20 p-4">
+          <label className="block text-xs text-slate-300">Subject<input required maxLength={200} value={marketingSubject} onChange={(event) => setMarketingSubject(event.target.value)} className={fieldClass} /></label>
+          <label className="block text-xs text-slate-300">Message<textarea required maxLength={5000} rows={7} value={marketingBody} onChange={(event) => setMarketingBody(event.target.value)} className={fieldClass} /></label>
+          <label className="flex items-start gap-2 text-xs leading-5 text-slate-400"><input type="checkbox" required className="mt-1 accent-violet-400" /><span>I confirm this message is relevant product marketing for the selected users who opted in.</span></label>
+          <button type="submit" disabled={saving || !marketingEmailConfigured || selectedMarketingUserIds.length === 0} className={buttonClass}>{saving ? "Sending…" : `Send to ${selectedMarketingUserIds.length} selected`}</button>
         </form>
       </section>
 

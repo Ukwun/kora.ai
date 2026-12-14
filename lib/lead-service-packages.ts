@@ -44,12 +44,12 @@ export const leadPackages: Record<LeadPackageId, LeadPackage> = {
       "Role and company information",
       "Stronger contact verification",
       "Priority fulfilment",
-      "One-day targeted campaign advert",
+      "One-day targeted campaign plan",
     ],
     campaign: {
-      title: "One-day targeted campaign advert",
+      title: "One-day targeted campaign plan",
       durationDays: 1,
-      summary: "A focused advert for the country or region, industries, company size, roles and professional interests in your approved brief.",
+      summary: "A focused campaign plan for the country or region, industries, company size, roles and professional interests in your approved brief.",
       deliverables: [
         "Audience and channel recommendation for one approved market",
         "One ad-ready headline, primary text and call to action tailored to your offer",
@@ -68,12 +68,12 @@ export const leadPackages: Record<LeadPackageId, LeadPackage> = {
       "More detailed segmentation",
       "Contact-quality reporting",
       "Suitable for ongoing sales prospecting",
-      "Three-day targeted campaign advert",
+      "Three-day targeted campaign plan",
     ],
     campaign: {
-      title: "Three-day targeted campaign advert",
+      title: "Three-day targeted campaign plan",
       durationDays: 3,
-      summary: "A three-day advert plan for your approved international or local audience, with two audience segments built from your targeting brief.",
+      summary: "A three-day campaign plan for your approved international or local audience, with two audience segments built from your targeting brief.",
       deliverables: [
         "Two audience segments using approved markets, industries, company sizes and roles",
         "Two ad-ready headline and primary-text variations with calls to action",
@@ -92,10 +92,10 @@ export const leadPackages: Record<LeadPackageId, LeadPackage> = {
       "Priority fulfilment",
       "Suitable for sales teams and agencies",
       "Custom targeting brief",
-      "Seven-day targeted campaign advert",
+      "Seven-day targeted campaign plan",
     ],
     campaign: {
-      title: "Seven-day targeted campaign advert",
+      title: "Seven-day targeted campaign plan",
       durationDays: 7,
       summary: "A seven-day advert plan shaped around your approved brief, with up to three audience segments for local or international targeting.",
       deliverables: [

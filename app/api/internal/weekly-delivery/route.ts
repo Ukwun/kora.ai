@@ -13,8 +13,13 @@ export async function POST(request: NextRequest) {
   const database = await readDatabase();
   let sent = 0;
   for (const organization of database.organizations) {
-    const recipientIds = database.profiles.filter((profile) => profile.organizationId === organization.id && (profile.reportingPreferences?.includes("weekly_summary") || profile.notificationPreferences?.digest === "weekly")).map((profile) => profile.userId);
-    const recipients = database.users.filter((user) => recipientIds.includes(user.id) && user.accountStatus === "active");
+    const recipientIds = database.profiles.filter((profile) =>
+      profile.organizationId === organization.id
+      && profile.notificationPreferences?.emailEnabled !== false
+      && profile.notificationPreferences?.digest !== "never"
+      && (profile.reportingPreferences?.includes("weekly_summary") || profile.notificationPreferences?.digest === "weekly"),
+    ).map((profile) => profile.userId);
+    const recipients = database.users.filter((user) => recipientIds.includes(user.id) && user.accountStatus === "active" && user.emailVerified);
     if (!recipients.length) continue;
     const [invoices, customers, tasks, records] = await Promise.all([
       listOrganizationRecords<Invoice>("invoices", organization.id),

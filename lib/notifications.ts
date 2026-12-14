@@ -2,6 +2,7 @@ import { createBusinessMemoryRecord } from "./business-memory-records";
 import { getOrCreateBusinessProfile } from "./business-memory";
 import { readDatabase, saveBusinessProfile, type BusinessUser } from "./store";
 import { isTransactionalEmailConfigured, sendTransactionalEmail } from "./email-provider";
+import { publishWorkspaceRefresh } from "./realtime";
 
 export type NotificationEvent = "customerCreated" | "overdueInvoice" | "taskAssigned" | "paymentFailed" | "aiRecommendation" | "integrationEvent" | "leadUpdate";
 
@@ -76,7 +77,9 @@ export async function notifyOrganization(input: {
       verificationStatus: "verified",
       tags: ["notification", input.event],
     });
-    if (preferences.emailEnabled && isTransactionalEmailConfigured()) {
+    if (preferences.emailEnabled && !isTransactionalEmailConfigured()) {
+      console.error("Email notification was not sent because transactional email is not configured.", { organizationId: input.organizationId, recipientUserId: recipient.id, notificationId: record.id });
+    } else if (preferences.emailEnabled) {
       try {
         await sendTransactionalEmail({
           to: recipient.email,
@@ -90,6 +93,7 @@ export async function notifyOrganization(input: {
       }
     }
   }
+  await publishWorkspaceRefresh(input.organizationId);
   return { recipients: recipients.length, emailed };
 }
 

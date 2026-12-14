@@ -1,14 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import OperationalRecords, { BusinessAssistant, BusinessProfileEditor, DASHBOARD_DATA_CHANGED_EVENT, TeamWorkspace, WeeklyBusinessReport } from "@/app/components/OperationalRecords";
 import { BrowserActivityAlerts, GrowthAndConnections } from "@/app/components/GrowthAndConnections";
 import NotificationSettings from "@/app/components/NotificationSettings";
+import WorkspaceEmailCenter from "@/app/components/WorkspaceEmailCenter";
 import LeadFulfillmentAdmin from "@/app/components/LeadFulfillmentAdmin";
 import WhatsAppApprovalQueue from "@/app/components/WhatsAppApprovalQueue";
 import WhatsAppTemplateManager from "@/app/components/WhatsAppTemplateManager";
+import WhatsAppAssistant from "@/app/components/WhatsAppAssistant";
 import ChatHub from "@/app/components/ChatHub";
+import OwnerNetworkHub from "@/app/components/OwnerNetworkHub";
 import { getPlatformAdminRole } from "@/lib/platform-admin-roles";
 
 type Role = "owner" | "admin" | "manager" | "employee";
@@ -41,6 +44,7 @@ export default function DashboardPage() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [activity, setActivity] = useState<Activity[]>([]);
+  const activitySnapshot = useRef("");
   const [briefing, setBriefing] = useState<Briefing | null>(null);
   const [memoryRecords, setMemoryRecords] = useState<MemoryRecord[]>([]);
   const [action, setAction] = useState<Action>(null);
@@ -48,6 +52,8 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({ name: "", email: "", title: "", number: "", amount: "" });
+  const [customerMarketingOptIn, setCustomerMarketingOptIn] = useState(false);
+  const [customerMarketingConsentEvidence, setCustomerMarketingConsentEvidence] = useState("");
   const [checkinOpen, setCheckinOpen] = useState(false);
   const [checkin, setCheckin] = useState({ type: "nothing_significant", note: "" });
   const [briefingEvidence, setBriefingEvidence] = useState<{ title: string; summary: string; data: Record<string, unknown> } | null>(null);
@@ -61,7 +67,7 @@ export default function DashboardPage() {
     if (!responses[0].ok) return router.replace("/");
     const [workspace, onboarding, customerData, taskData, invoiceData, activityData, briefingData, memoryData] = await Promise.all(responses.map((response) => response.json()));
     if (!onboarding.complete && !onboarding.profile?.onboardingComplete) return router.replace("/onboarding");
-    setUser(workspace.user); setWorkspaces(workspace.workspaces ?? []); setActiveWorkspaceId(workspace.user.organizationId); setCurrency(workspace.organization?.currency ?? "NGN"); setProfile(onboarding.profile); setCustomers(customerData.data ?? []); setTasks(taskData.data ?? []); setInvoices(invoiceData.data ?? []); setActivity(activityData.data ?? []); setBriefing(responses[6].ok ? briefingData.data : null); setMemoryRecords(responses[7].ok ? memoryData.data ?? [] : []);
+    setUser(workspace.user); setWorkspaces(workspace.workspaces ?? []); setActiveWorkspaceId(workspace.user.organizationId); setCurrency(workspace.organization?.currency ?? "NGN"); setProfile(onboarding.profile); setCustomers(customerData.data ?? []); setTasks(taskData.data ?? []); setInvoices(invoiceData.data ?? []); setActivity(activityData.data ?? []); activitySnapshot.current = (activityData.data ?? []).map((event: Activity) => event.id).join(","); setBriefing(responses[6].ok ? briefingData.data : null); setMemoryRecords(responses[7].ok ? memoryData.data ?? [] : []);
   }, [router]);
   useEffect(() => {
     const timer = window.setTimeout(() => { void load().catch(() => router.replace("/")).finally(() => setLoading(false)); }, 0);
@@ -73,6 +79,13 @@ export default function DashboardPage() {
 
     let disposed = false;
     let requestInFlight = false;
+    let activityClient: import("ably").Realtime | null = null;
+    let pollingInterval = 0;
+
+    function schedulePolling(intervalMs: number) {
+      window.clearInterval(pollingInterval);
+      pollingInterval = window.setInterval(() => void refreshActivity(), intervalMs);
+    }
 
     async function refreshActivity() {
       if (disposed || requestInFlight || document.visibilityState !== "visible") return;
@@ -88,7 +101,14 @@ export default function DashboardPage() {
         }
         if (!response.ok) throw new Error(result?.error ?? "Could not refresh workspace activity.");
         if (!Array.isArray(result?.data)) throw new Error("The activity response was not valid.");
-        if (!disposed) setActivity(result.data);
+        if (!disposed) {
+          const nextSnapshot = result.data.map((event: Activity) => event.id).join(",");
+          if (nextSnapshot !== activitySnapshot.current) {
+            activitySnapshot.current = nextSnapshot;
+            setActivity(result.data);
+            window.dispatchEvent(new Event("kora:realtime-update"));
+          }
+        }
       } catch (error) {
         if (!disposed) setNotice(error instanceof Error ? error.message : "Could not refresh workspace activity.");
       } finally {
@@ -96,27 +116,54 @@ export default function DashboardPage() {
       }
     }
 
-    const interval = window.setInterval(() => void refreshActivity(), 15_000);
+    schedulePolling(15_000);
+    void import("ably").then(({ Realtime }) => {
+      if (disposed) return;
+      activityClient = new Realtime({ authUrl: "/api/realtime/token" });
+      activityClient.connection.on((change) => {
+        schedulePolling(change.current === "connected" ? 60_000 : 15_000);
+      });
+      const channel = activityClient.channels.get(`kora:organization:${activeWorkspaceId}:activity`);
+      void channel.subscribe("activity", () => void refreshActivity()).catch((error: unknown) => {
+        if (!disposed) setNotice(error instanceof Error ? error.message : "Realtime updates could not be connected.");
+      });
+      void channel.subscribe("refresh", () => {
+        if (disposed) return;
+        window.dispatchEvent(new Event("kora:realtime-update"));
+        void refreshActivity();
+      }).catch((error: unknown) => {
+        if (!disposed) setNotice(error instanceof Error ? error.message : "Realtime workspace refresh could not be connected.");
+      });
+    }).catch((error: unknown) => {
+      if (!disposed) setNotice(error instanceof Error ? error.message : "Realtime updates could not be loaded.");
+    });
     window.addEventListener("focus", refreshActivity);
     document.addEventListener("visibilitychange", refreshActivity);
 
     return () => {
       disposed = true;
-      window.clearInterval(interval);
+      window.clearInterval(pollingInterval);
+      activityClient?.close();
       window.removeEventListener("focus", refreshActivity);
       document.removeEventListener("visibilitychange", refreshActivity);
     };
-  }, [loading, router]);
+  }, [activeWorkspaceId, loading, router]);
 
   const canManage = user?.role === "owner" || user?.role === "admin" || user?.role === "manager";
   const canInvoice = user?.role === "owner" || user?.role === "admin";
   const platformAdminRole = getPlatformAdminRole(user?.email);
   const openInvoices = invoices.filter((invoice) => !["paid", "cancelled"].includes(invoice.status));
   const outstanding = openInvoices.reduce((sum, invoice) => sum + Number(invoice.amount || 0), 0);
-  function openAction(next: Exclude<Action, null>) { setAction(next); setNotice(""); setForm({ name: "", email: "", title: "", number: "", amount: "" }); }
+  function openAction(next: Exclude<Action, null>) { setAction(next); setNotice(""); setForm({ name: "", email: "", title: "", number: "", amount: "" }); setCustomerMarketingOptIn(false); setCustomerMarketingConsentEvidence(""); }
   async function saveAction() {
     if (!action) return;
-    const body = action === "customer" ? { name: form.name, email: form.email || undefined } : action === "task" ? { title: form.title, priority: "medium" } : { number: form.number, amount: form.amount };
+    if (action === "customer" && customerMarketingOptIn && (!form.email || customerMarketingConsentEvidence.trim().length < 10)) {
+      setNotice("Add the customer email and record how they explicitly consented before opting them in.");
+      return;
+    }
+    const body = action === "customer"
+      ? { name: form.name, email: form.email || undefined, marketingEmailOptIn: customerMarketingOptIn, marketingConsentEvidence: customerMarketingOptIn ? customerMarketingConsentEvidence : undefined }
+      : action === "task" ? { title: form.title, priority: "medium" } : { number: form.number, amount: form.amount };
     setSaving(true); setNotice("");
     try {
       const route = action === "customer" ? "customers" : action === "task" ? "tasks" : "invoices";
@@ -199,9 +246,11 @@ export default function DashboardPage() {
     </section>
     <GrowthAndConnections canManage={canInvoice} />
     <NotificationSettings />
+    <WorkspaceEmailCenter canManage={canInvoice} />
     <LeadFulfillmentAdmin />
     <WhatsAppApprovalQueue />
     <WhatsAppTemplateManager />
+    {user && <WhatsAppAssistant canUse={user.role === "owner" || user.role === "admin"} />}
     <section className="rounded-2xl border border-white/10 bg-white/[0.025] p-5 sm:p-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center"><div><p className="text-xs uppercase tracking-[0.18em] text-violet-300">Business memory</p><h2 className="mt-2 text-xl font-semibold">Context that compounds</h2><p className="mt-1 text-sm leading-6 text-slate-400">Structured records are kept separate from chat history and carry their source and verification state.</p></div><button type="button" disabled={!canInvoice || saving} onClick={refreshRecommendations} className="rounded-xl border border-violet-300/30 px-4 py-3 text-sm font-semibold text-violet-100 transition hover:bg-violet-500/10 disabled:cursor-not-allowed disabled:opacity-50">{saving ? "Reviewing…" : "Review records for actions"}</button></div>
       {memoryRecords.some((record) => record.entityType === "ai_recommendation" && record.status === "pending_approval") && <div className="mt-5 space-y-3">{memoryRecords.filter((record) => record.entityType === "ai_recommendation" && record.status === "pending_approval").map((record) => <article key={record.id} className="rounded-xl border border-amber-300/20 bg-amber-300/[0.04] p-4"><div className="flex flex-col justify-between gap-4 md:flex-row md:items-center"><div><p className="font-medium">{record.title}</p><p className="mt-1 text-sm text-slate-400">{record.summary}</p>{record.data.recommendationType === "platform_admin_suggestion" && typeof record.data.suggestedByName === "string" && <p className="mt-2 text-xs text-violet-200">Shared by Kora platform admin · {record.data.suggestedByName}</p>}<p className="mt-2 text-xs text-slate-500">Source: {record.source} · {record.verificationStatus} · Approval records your response only; it does not trigger an external action.</p></div><div className="flex gap-2"><button type="button" disabled={!canInvoice || saving} onClick={() => decideRecommendation(record.id, "approved")} className="rounded-lg bg-violet-500 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">Approve</button><button type="button" disabled={!canInvoice || saving} onClick={() => decideRecommendation(record.id, "rejected")} className="rounded-lg border border-white/15 px-3 py-2 text-xs text-slate-200 disabled:opacity-50">Reject</button></div></div></article>)}</div>}
@@ -213,6 +262,7 @@ export default function DashboardPage() {
     <OperationalRecords canManage={canManage} canDelete={canInvoice} currency={currency} />
     <TeamWorkspace canAdminister={canInvoice} />
     {user && <ChatHub currentUserId={user.id} currentUserRole={titleCase(user.role)} />}
+    {user && <OwnerNetworkHub role={user.role} />}
     <WeeklyBusinessReport />
     <section><div className="mb-3 flex items-end justify-between"><div><p className="text-xs uppercase tracking-[0.18em] text-violet-300">Actions</p><h2 className="mt-1 text-xl font-semibold">Make the next change</h2></div><p className="text-xs text-slate-500">Your role: {titleCase(user.role)}</p></div><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{actions.map((item) => <button key={item.label} type="button" disabled={!item.enabled} onClick={item.click} className="group rounded-xl border border-white/10 bg-[#101019] p-5 text-left transition duration-200 hover:-translate-y-0.5 hover:border-violet-300/45 hover:bg-violet-500/10 disabled:cursor-not-allowed disabled:opacity-45"><p className="font-semibold group-hover:text-violet-200">{item.label}</p><p className="mt-2 text-sm text-slate-400">{item.detail}</p>{!item.enabled && <p className="mt-3 text-xs text-amber-300">Requires a higher workspace role</p>}</button>)}</div></section>
     <section className="grid gap-6 lg:grid-cols-2"><Panel id="tasks" title="Recent tasks" eyebrow="Work queue" right={`${tasks.length} total`}>{tasks.slice(0, 6).map((task) => <div key={task.id} className="flex items-center justify-between gap-3 rounded-xl border border-white/5 bg-black/20 px-4 py-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{task.title}</p><p className="mt-1 text-xs text-slate-500">{titleCase(task.priority)} priority</p></div><span className="rounded-full bg-white/5 px-2.5 py-1 text-xs text-slate-300">{titleCase(task.status)}</span></div>)}{tasks.length === 0 && <Empty text="No tasks yet. Create one when work needs a clear owner." />}</Panel><Panel title="What changed recently" eyebrow="Business activity" right="Updates every 15 sec">{activity.slice(0, 6).map((event) => <div key={event.id} className="flex items-center justify-between gap-3 rounded-xl border border-white/5 bg-black/20 px-4 py-3"><div><p className="text-sm font-medium">{event.actorName ? `${event.actorName} · ` : ""}{titleCase(event.type)}</p><p className="mt-1 text-xs text-slate-500">{new Date(event.createdAt).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" })}</p></div><span className="h-2 w-2 shrink-0 rounded-full bg-violet-400" /></div>)}{activity.length === 0 && <Empty text="New customers, tasks and invoices will appear here as they are created." />}</Panel></section>

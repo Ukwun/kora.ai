@@ -13,6 +13,7 @@ const signupSchema = z.object({
   email: z.string().trim().email(),
   password: z.string().min(8),
   confirmPassword: z.string().min(8),
+  marketingEmailOptIn: z.boolean().default(false),
 });
 
 export async function POST(request: Request) {
@@ -57,6 +58,7 @@ export async function POST(request: Request) {
       role: "owner",
       organizationId: organization.id,
       emailVerified: false,
+      marketingEmailOptIn: parsed.data.marketingEmailOptIn,
     });
     const verificationToken = randomBytes(32).toString("hex");
     const database = await readDatabase();

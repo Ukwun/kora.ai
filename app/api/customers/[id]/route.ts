@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/session";
 import { canPerformAction } from "@/lib/security";
-import { deleteOrganizationRecord, updateOrganizationRecord } from "@/lib/operations";
+import { deleteOrganizationRecord, listOrganizationRecords, updateOrganizationRecord } from "@/lib/operations";
+import type { Customer } from "@/lib/store";
 import { z } from "zod";
 
 const customerUpdateSchema = z.object({
@@ -10,7 +11,13 @@ const customerUpdateSchema = z.object({
   phone: z.string().trim().max(40).optional(),
   status: z.enum(["active", "inactive", "at_risk"]).optional(),
   notes: z.string().trim().max(2000).optional(),
-}).refine((value) => Object.keys(value).length > 0, { message: "No permitted fields were supplied." });
+  marketingEmailOptIn: z.boolean().optional(),
+  marketingConsentEvidence: z.string().trim().min(10).max(500).optional(),
+}).refine((value) => Object.keys(value).length > 0, { message: "No permitted fields were supplied." })
+  .refine((value) => value.marketingEmailOptIn !== true || (Boolean(value.email) && Boolean(value.marketingConsentEvidence)), {
+    message: "A customer email and evidence of explicit marketing consent are required to opt them in.",
+    path: ["marketingConsentEvidence"],
+  });
 
 export async function PATCH(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   const session = await getSessionFromRequest(request);
@@ -19,7 +26,21 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
   const { id } = await context.params;
   const parsed = customerUpdateSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Enter valid customer details." }, { status: 400 });
-  const record = await updateOrganizationRecord("customers", session.organizationId, id, parsed.data, session.id);
+  const customers = await listOrganizationRecords<Customer>("customers", session.organizationId);
+  const current = customers.find((customer) => customer.id === id);
+  if (!current) return NextResponse.json({ error: "Customer not found" }, { status: 404 });
+  const changes: Record<string, unknown> = { ...parsed.data };
+  if (parsed.data.email !== undefined && parsed.data.email !== current.email) {
+    changes.marketingEmailOptIn = false;
+    changes.marketingEmailOptOutAt = new Date().toISOString();
+  }
+  if (parsed.data.marketingEmailOptIn === true) {
+    changes.marketingEmailOptInAt = new Date().toISOString();
+    changes.marketingEmailOptOutAt = undefined;
+  } else if (parsed.data.marketingEmailOptIn === false) {
+    changes.marketingEmailOptOutAt = new Date().toISOString();
+  }
+  const record = await updateOrganizationRecord("customers", session.organizationId, id, changes, session.id);
   return record ? NextResponse.json({ success: true, data: record }) : NextResponse.json({ error: "Customer not found" }, { status: 404 });
 }
 

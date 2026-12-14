@@ -9,6 +9,19 @@ function positiveInteger(value, fallback, name) {
 const concurrency = positiveInteger(process.env.CONCURRENCY, 10, "CONCURRENCY");
 const requestsPerWorker = positiveInteger(process.env.REQUESTS_PER_WORKER, 10, "REQUESTS_PER_WORKER");
 const paths = (process.env.LOAD_PATHS ?? "/api/health").split(",").map((path) => path.trim()).filter(Boolean);
+let requestCases = paths.map((path) => ({ method: "GET", path }));
+if (process.env.LOAD_REQUESTS) {
+  try {
+    const parsed = JSON.parse(process.env.LOAD_REQUESTS);
+    if (!Array.isArray(parsed) || parsed.length === 0) throw new Error("must be a non-empty JSON array");
+    requestCases = parsed.map((entry) => {
+      if (!entry || typeof entry.path !== "string" || !entry.path.startsWith("/")) throw new Error("each request needs a path beginning with /");
+      return { method: String(entry.method ?? "GET").toUpperCase(), path: entry.path, body: entry.body, headers: entry.headers ?? {} };
+    });
+  } catch (error) {
+    throw new Error(`LOAD_REQUESTS must be valid JSON request cases: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
 const email = process.env.LOAD_TEST_EMAIL;
 const password = process.env.LOAD_TEST_PASSWORD;
 const timeoutMs = positiveInteger(process.env.LOAD_REQUEST_TIMEOUT_MS, 15_000, "LOAD_REQUEST_TIMEOUT_MS");
@@ -21,7 +34,7 @@ const statusCounts = {};
 if (Boolean(email) !== Boolean(password)) {
   throw new Error("Set both LOAD_TEST_EMAIL and LOAD_TEST_PASSWORD to run authenticated load tests.");
 }
-if (paths.length === 0) throw new Error("Set LOAD_PATHS to at least one API GET path.");
+if (requestCases.length === 0) throw new Error("Set LOAD_PATHS or LOAD_REQUESTS to at least one request case.");
 
 if (email && password) {
   const response = await fetch(`${baseUrl}/api/auth/signin`, {
@@ -39,10 +52,13 @@ if (email && password) {
 await Promise.all(Array.from({ length: concurrency }, async () => {
   for (let index = 0; index < requestsPerWorker; index += 1) {
     try {
-      const path = paths[index % paths.length];
+      const requestCase = requestCases[index % requestCases.length];
       const requestStarted = Date.now();
-      const response = await fetch(new URL(path, baseUrl), {
-        headers: cookie ? { cookie } : undefined,
+      const headers = { ...(requestCase.body === undefined ? {} : { "content-type": "application/json" }), ...(requestCase.headers ?? {}), ...(cookie ? { cookie } : {}) };
+      const response = await fetch(new URL(requestCase.path, baseUrl), {
+        method: requestCase.method,
+        headers,
+        body: requestCase.body === undefined ? undefined : JSON.stringify(requestCase.body),
         signal: AbortSignal.timeout(timeoutMs),
       });
       latencies.push(Date.now() - requestStarted);
@@ -62,7 +78,7 @@ const percentile = (fraction) => latencies.length
   : null;
 console.log(JSON.stringify({
   baseUrl,
-  paths,
+  requests: requestCases,
   authenticated: Boolean(cookie),
   concurrency,
   total,

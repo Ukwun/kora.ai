@@ -13,6 +13,11 @@ export function getProductionConfigurationIssues() {
     "UPSTASH_REDIS_REST_URL",
     "UPSTASH_REDIS_REST_TOKEN",
     "FIREBASE_PROJECT_ID",
+    "ABLY_API_KEY",
+    "LEAD_IMPORT_WEBHOOK_SECRET",
+    "PAYSTACK_PUBLIC_KEY",
+    "PAYSTACK_SECRET_KEY",
+    "SENTRY_DSN",
   ];
 
   for (const key of required) {
@@ -23,6 +28,12 @@ export function getProductionConfigurationIssues() {
     issues.push("FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY (or FIREBASE_SERVICE_ACCOUNT_JSON)");
   }
   if ((process.env.SESSION_SECRET?.length ?? 0) < 32) issues.push("SESSION_SECRET (at least 32 characters)");
+  if ((process.env.LEAD_IMPORT_WEBHOOK_SECRET?.length ?? 0) < 32) {
+    issues.push("LEAD_IMPORT_WEBHOOK_SECRET (at least 32 characters)");
+  }
+  if (process.env.ABLY_API_KEY && !process.env.ABLY_API_KEY.includes(":")) {
+    issues.push("ABLY_API_KEY (expected an Ably key name and secret)");
+  }
 
   try {
     const appUrl = new URL(process.env.APP_URL ?? "");

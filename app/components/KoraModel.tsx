@@ -60,8 +60,9 @@ function applyModelPose(
     }
   };
   faceNodes.forEach((node) => {
-    setMorph(node, "eyeopenr", blinking ? 0 : 1);
-    setMorph(node, "eyeopenel", blinking ? 0 : 1);
+    // These GLB eye morphs are inverted: zero opens the eyes and one closes them.
+    setMorph(node, "eyeopenr", blinking ? 1 : 0);
+    setMorph(node, "eyeopenel", blinking ? 1 : 0);
     setMorph(node, "smilel", face.smile);
     setMorph(node, "smiler", face.smile);
     setMorph(node, "mouthopen", face.mouth);

@@ -24,7 +24,7 @@ function AuthForm() {
   const [mode, setMode] = useState<"signin" | "signup">(() =>
     searchParams.get("mode") === "signup" ? "signup" : "signin"
   );
-  const [form, setForm] = useState({ name: "", email: "", password: "", confirmPassword: "" });
+  const [form, setForm] = useState({ name: "", email: "", password: "", confirmPassword: "", marketingEmailOptIn: false });
   const [status, setStatus] = useState(() => oauthErrors[searchParams.get("error") ?? ""] ?? "");
   const [enabledProviders, setEnabledProviders] = useState<string[]>([]);
   const [providerError, setProviderError] = useState("");
@@ -183,6 +183,12 @@ function AuthForm() {
                 placeholder="Confirm password"
                 className="w-full border border-white/10 bg-white/[0.04] px-4 py-3 text-sm text-white outline-none transition focus:border-violet-400"
               />
+            )}
+            {mode === "signup" && (
+              <label className="flex items-start gap-3 text-xs leading-5 text-slate-400">
+                <input type="checkbox" checked={form.marketingEmailOptIn} onChange={(event) => setForm({ ...form, marketingEmailOptIn: event.target.checked })} className="mt-1 accent-violet-400" />
+                <span>Send me occasional Kora product updates and offers by email. Optional; you can unsubscribe at any time.</span>
+              </label>
             )}
             <button
               disabled={busy}

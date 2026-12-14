@@ -30,33 +30,37 @@ const pool = new pg.Pool({
 });
 const migrationDirectory = new URL("../migrations/", import.meta.url);
 const migrations = (await readdir(migrationDirectory)).filter((file) => file.endsWith(".sql")).sort();
-await pool.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
-  version TEXT PRIMARY KEY,
-  checksum TEXT NOT NULL,
-  applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-)`);
+const migrationClient = await pool.connect();
+try {
+  await migrationClient.query("SELECT pg_advisory_lock(hashtext('kora:schema-migrations'))");
+  await migrationClient.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
+    version TEXT PRIMARY KEY,
+    checksum TEXT NOT NULL,
+    applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`);
 for (const migration of migrations) {
   const sql = await readFile(new URL(migration, migrationDirectory), "utf8");
   const checksum = createHash("sha256").update(sql).digest("hex");
-  const existing = await pool.query("SELECT checksum FROM schema_migrations WHERE version = $1", [migration]);
+  const existing = await migrationClient.query("SELECT checksum FROM schema_migrations WHERE version = $1", [migration]);
   if (existing.rows[0]) {
     if (existing.rows[0].checksum !== checksum) throw new Error(`Migration ${migration} was modified after it was applied`);
     console.log(`Skipped ${migration}`);
     continue;
   }
-  const client = await pool.connect();
   try {
-    await client.query("BEGIN");
-    await client.query(sql);
-    await client.query("INSERT INTO schema_migrations (version, checksum) VALUES ($1, $2)", [migration, checksum]);
-    await client.query("COMMIT");
+    await migrationClient.query("BEGIN");
+    await migrationClient.query(sql);
+    await migrationClient.query("INSERT INTO schema_migrations (version, checksum) VALUES ($1, $2)", [migration, checksum]);
+    await migrationClient.query("COMMIT");
     console.log(`Applied ${migration}`);
   } catch (error) {
-    await client.query("ROLLBACK");
+    await migrationClient.query("ROLLBACK");
     throw error;
-  } finally {
-    client.release();
   }
+}
+} finally {
+  await migrationClient.query("SELECT pg_advisory_unlock(hashtext('kora:schema-migrations'))").catch(() => {});
+  migrationClient.release();
 }
 await pool.end();
 console.log("Database migration complete");

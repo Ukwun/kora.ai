@@ -398,10 +398,10 @@ export default function HomeExperience() {
         <div className="kora-growth-pricing" aria-labelledby="growth-pricing-title">
           <div className="kora-growth-pricing-heading">
             <div>
-              <span className="kora-growth-kicker">LEAD SERVICE · ONE-TIME PACKAGES</span>
+              <span className="kora-growth-kicker">LEAD SERVICE · MONTHLY PACKAGES</span>
               <h3 id="growth-pricing-title">Choose a researched prospect package.</h3>
             </div>
-            <p>Prices are shown in Nigerian naira as proposed test prices. Every package can target international markets; country availability, lawful sourcing, currency and final terms are confirmed during review.</p>
+            <p>Monthly prices in Nigerian naira. Each manual monthly purchase includes the listed total prospect quantity. A team member confirms audience availability before secure checkout; there is no automatic renewal.</p>
           </div>
           <div className="kora-growth-tier-grid">
             {leadPackageCards.map((tier) => (
@@ -411,14 +411,14 @@ export default function HomeExperience() {
                   {tier.id === "growth" && <span className="kora-growth-tier-badge">RECOMMENDED</span>}
                 </div>
                 <p className="kora-growth-tier-volume">{tier.volume}</p>
-                <p className="kora-growth-tier-price">{tier.price}<span> one-time</span></p>
+                <p className="kora-growth-tier-price">{tier.price}<span> / month</span></p>
                 <p className="kora-growth-tier-description">{tier.description}</p>
                 <ul>
                   {tier.includes.map((item) => <li key={item}><span aria-hidden="true">✓</span>{item}</li>)}
                 </ul>
                 {tier.campaign && (
                   <div className="mt-5 rounded-xl border border-violet-300/15 bg-violet-500/[0.06] p-4">
-                    <p className="kora-growth-kicker">INCLUDED CAMPAIGN ADVERT</p>
+                    <p className="kora-growth-kicker">INCLUDED CAMPAIGN PLAN</p>
                     <h4 className="mt-2 text-sm font-semibold text-slate-100">{tier.campaign.title}</h4>
                     <p className="mt-2 text-xs leading-5 text-slate-400">{tier.campaign.summary}</p>
                     <ul className="mt-3 space-y-2">
@@ -436,10 +436,10 @@ export default function HomeExperience() {
               </article>
             ))}
           </div>
-          <p className="kora-growth-tier-note">Decision-maker details and business email are provided where available; missing or unverified fields are disclosed. A valid prospect must match the agreed criteria and have a traceable source and usable contact route. Duplicates, invalid records, and material criteria failures are covered by a replacement policy confirmed in the final offer. Complex markets, specialist industries, and hard-to-source decision-makers may require a custom quote.</p>
+          <p className="kora-growth-tier-note">Each delivered contact must match the approved audience, include a verified professional email and company/role information, and have documented explicit consent. A traceable source and opt-out method are retained for service review, not shown to customers. Duplicates and material criteria failures are handled under the package replacement policy. Complex markets and specialist targeting may require a custom quote.</p>
           <div className="mt-8 border-t border-white/10 pt-6">
             <h4 className="text-lg font-medium text-slate-100">Campaign setup, budget and international reach</h4>
-            <p className="mt-2 max-w-4xl text-sm leading-6 text-slate-400">Growth includes a one-day campaign advert, Scale includes three days, and Enterprise includes seven days. The campaign brief and ad copy are tailored to your approved audience, offer and call to action. Advertising spend is separate from the package price; the platform, budget and launch schedule are confirmed with you before any advert runs. International targeting is available subject to country-specific sourcing, platform eligibility and compliance review.</p>
+            <p className="mt-2 max-w-4xl text-sm leading-6 text-slate-400">Growth includes a one-day campaign plan, Scale includes three days, and Enterprise includes seven days. The campaign brief, audience guidance and ad copy are tailored to your approved offer and call to action. The package does not place or fund advertisements; platform, budget and any launch are confirmed separately. International targeting is subject to country-specific sourcing, platform eligibility and compliance review.</p>
           </div>
         </div>
 
