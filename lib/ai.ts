@@ -22,6 +22,7 @@ export type AIRecommendation = {
   approved: boolean;
   executed: boolean;
   createdAt: string;
+  evidence?: Array<{ id: string; label: string; detail: string }>;
 };
 
 export type AIInsight = {
@@ -107,18 +108,18 @@ export class AIEngine {
   async generateRecommendations(context: AIContext): Promise<AIRecommendation[]> {
     const recommendations: AIRecommendation[] = [];
     const evidence = context.evidence;
-    const add = (key: string, title: string, summary: string, action: string, category: AIRecommendation["category"], intensity: AIRecommendation["intensity"]) => {
-      recommendations.push({ id: `rec_${Date.now()}_${key}`, userId: context.user.id, organizationId: context.organization.id, title, summary, action, intensity, category, approved: false, executed: false, createdAt: new Date().toISOString() });
+    const add = (key: string, title: string, summary: string, action: string, category: AIRecommendation["category"], intensity: AIRecommendation["intensity"], evidence: AIRecommendation["evidence"] = []) => {
+      recommendations.push({ id: `rec_${Date.now()}_${key}`, userId: context.user.id, organizationId: context.organization.id, title, summary, action, intensity, category, approved: false, executed: false, createdAt: new Date().toISOString(), evidence });
     };
     if (evidence && evidence.overdueInvoiceCount > 0) {
       const amount = new Intl.NumberFormat("en-NG", { style: "currency", currency: context.organization.currency || "NGN", maximumFractionDigits: 0 }).format(evidence.overdueInvoiceAmount);
-      add("overdue-invoices", "Review overdue invoices", `${evidence.overdueInvoiceCount} invoice${evidence.overdueInvoiceCount === 1 ? " is" : "s are"} past due, totaling ${amount}.`, "Review the invoice records and decide whether to contact those customers.", "cash-flow", "High");
+      add("overdue-invoices", "Review overdue invoices", `${evidence.overdueInvoiceCount} invoice${evidence.overdueInvoiceCount === 1 ? " is" : "s are"} past due, totaling ${amount}.`, "Review the invoice records and decide whether to contact those customers.", "cash-flow", "High", evidence.overdueInvoices.map((invoice) => ({ id: invoice.id, label: invoice.number, detail: `${context.organization.currency ?? "NGN"} ${invoice.amount} · due ${invoice.dueAt ? new Date(invoice.dueAt).toLocaleDateString() : "date not recorded"}` })));
     }
     if (evidence && evidence.overdueTaskCount > 0) {
-      add("overdue-tasks", "Review overdue tasks", `${evidence.overdueTaskCount} open task${evidence.overdueTaskCount === 1 ? " is" : "s are"} past due.`, "Review task owners, status, and due dates.", "operations", "High");
+      add("overdue-tasks", "Review overdue tasks", `${evidence.overdueTaskCount} open task${evidence.overdueTaskCount === 1 ? " is" : "s are"} past due.`, "Review task owners, status, and due dates.", "operations", "High", evidence.overdueTasks.map((task) => ({ id: task.id, label: task.title, detail: `Due ${task.dueAt ? new Date(task.dueAt).toLocaleDateString() : "date not recorded"}` })));
     }
     if (evidence && evidence.dueTodayTaskCount > 0) {
-      add("due-today", "Check today?s due tasks", `${evidence.dueTodayTaskCount} open task${evidence.dueTodayTaskCount === 1 ? " is" : "s are"} due today.`, "Review today?s tasks with their assignees.", "operations", "Medium");
+      add("due-today", "Check today?s due tasks", `${evidence.dueTodayTaskCount} open task${evidence.dueTodayTaskCount === 1 ? " is" : "s are"} due today.`, "Review today?s tasks with their assignees.", "operations", "Medium", evidence.dueTodayTasks.map((task) => ({ id: task.id, label: task.title, detail: `Due ${task.dueAt ? new Date(task.dueAt).toLocaleDateString() : "today"}` })));
     }
     const quotationFollowUp = evidence?.quotationFollowUp;
     if (quotationFollowUp && quotationFollowUp.sampleSize >= 5 && quotationFollowUp.notRecordedCount >= 3 && quotationFollowUp.notRecordedCount / quotationFollowUp.sampleSize >= 0.5) {

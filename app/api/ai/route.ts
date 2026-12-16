@@ -128,7 +128,7 @@ export async function POST(request: NextRequest) {
               entityType: "ai_recommendation",
               title: recommendation.title,
               summary: recommendation.summary,
-              data: { action: recommendation.action, category: recommendation.category, intensity: recommendation.intensity, recommendationKey, evidence: fullContext.evidence },
+              data: { action: recommendation.action, category: recommendation.category, intensity: recommendation.intensity, recommendationKey, evidence: recommendation.evidence ?? [], aggregateEvidence: fullContext.evidence },
               status: "pending_approval",
               source: "system_calculation",
               verificationStatus: "unverified",

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { leadPackageIds, leadPackages, type LeadPackageId } from "@/lib/lead-service-packages";
+import DashboardNavigation from "@/app/components/DashboardNavigation";
 
 type LeadRequest = {
   id: string;
@@ -284,12 +285,12 @@ export function BrowserActivityAlerts({ activity }: { activity: Array<{ id: stri
     }
   }
 
-  return <div className="relative">
+  return <><DashboardNavigation /><div className="relative">
     <button type="button" onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-label={`Workspace activity, ${activity.length} recent updates`} className="rounded-lg border border-white/15 px-3 py-2 text-sm text-slate-300 transition hover:border-violet-300/40 hover:text-white">Updates <span className="ml-1 rounded-full bg-violet-500/20 px-2 py-0.5 text-xs">{activity.length}</span></button>
     {open && <div className="absolute right-0 top-full z-20 mt-2 w-[min(22rem,90vw)] rounded-xl border border-white/10 bg-[#11111c] p-4 shadow-2xl">
       <div className="flex items-start justify-between gap-3"><div><p className="font-medium">Workspace updates</p><p className="mt-1 text-xs leading-5 text-slate-400">{enabled ? "Browser alerts are on while this dashboard is open." : "Turn on browser alerts to hear about new activity while this dashboard is open."}</p></div><button type="button" onClick={() => setOpen(false)} aria-label="Close updates" className="text-lg leading-none text-slate-400">×</button></div>
       <button type="button" onClick={() => void toggleAlerts()} disabled={permission === "unsupported" || permission === "denied"} className={`${buttonClass} mt-3 w-full`}>{permission === "unsupported" ? "Browser alerts are not supported" : permission === "denied" ? "Allow alerts in browser settings" : enabled ? "Turn off browser alerts" : "Turn on browser alerts"}</button>
       <ul className="mt-4 max-h-56 space-y-2 overflow-auto">{activity.slice(0, 5).map((event) => <li key={event.id} className="rounded-lg border border-white/5 bg-white/[0.025] px-3 py-2"><p className="text-sm">{event.type.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase())}</p><p className="mt-1 text-xs text-slate-500">{new Date(event.createdAt).toLocaleString()}</p></li>)}</ul>
     </div>}
-  </div>;
+  </div></>;
 }
